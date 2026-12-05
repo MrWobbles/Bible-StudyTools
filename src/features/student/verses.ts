@@ -47,6 +47,51 @@ async function waitForVerseFonts(timeoutMs = 1500): Promise<void> {
   }
 }
 
+const ALLOWED_VERSE_INLINE_TAGS = new Set(['strong', 'b', 'em', 'i', 'u', 'sup', 'span', 'br']);
+
+function sanitizeVerseInlineNode(node: Node): Node | null {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return document.createTextNode(node.textContent || '');
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE || !(node instanceof Element)) {
+    return null;
+  }
+  const tag = node.tagName.toLowerCase();
+  if (!ALLOWED_VERSE_INLINE_TAGS.has(tag)) {
+    const frag = document.createDocumentFragment();
+    node.childNodes.forEach((child) => {
+      const clean = sanitizeVerseInlineNode(child);
+      if (clean) frag.appendChild(clean);
+    });
+    return frag;
+  }
+
+  const el = document.createElement(tag);
+  if (tag === 'span') {
+    const style = node.getAttribute('style') || '';
+    const colorMatch = style.match(/(?:^|;)\s*color\s*:\s*([^;]+)/i);
+    if (colorMatch && /^[#a-zA-Z0-9(),.\s%-]+$/.test(colorMatch[1].trim())) {
+      el.setAttribute('style', `color: ${colorMatch[1].trim()}`);
+    }
+  }
+  node.childNodes.forEach((child) => {
+    const clean = sanitizeVerseInlineNode(child);
+    if (clean) el.appendChild(clean);
+  });
+  return el;
+}
+
+function sanitizeVerseLineHtml(html: string): string {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<body>${html}</body>`, 'text/html');
+  const wrapper = document.createElement('div');
+  doc.body.childNodes.forEach((child) => {
+    const clean = sanitizeVerseInlineNode(child);
+    if (clean) wrapper.appendChild(clean);
+  });
+  return wrapper.innerHTML.trim();
+}
+
 /**
  * Fetch and render a scripture passage onto the student stage with automatic pagination.
  */
@@ -76,12 +121,23 @@ export async function renderVerseMedia(media: StudentMediaItem): Promise<void> {
 
     const preferredTranslations = media.translation ? [media.translation] : ['nkjv', 'kjv'];
 
-    const verseData = await fetchVerseData(reference, preferredTranslations);
-    if (!verseData) throw new Error('Failed to fetch passage');
+    let title = reference;
+    let sourceLabel = media.sourceLabel || (media.translation ? media.translation.toUpperCase() : 'Scripture');
+    let lines: string[] = [];
 
-    const title = verseData.title || reference;
-    const sourceLabel = verseData.sourceLabel || 'Scripture';
-    studentState.currentVerseLines = Array.isArray(verseData.lines) ? verseData.lines : [];
+    if (Array.isArray(media.lines) && media.lines.length > 0) {
+      lines = media.lines.map(sanitizeVerseLineHtml).filter(Boolean);
+    }
+
+    if (lines.length === 0) {
+      const verseData = await fetchVerseData(reference, preferredTranslations);
+      if (!verseData) throw new Error('Failed to fetch passage');
+      title = verseData.title || reference;
+      sourceLabel = verseData.sourceLabel || 'Scripture';
+      lines = Array.isArray(verseData.lines) ? verseData.lines : [];
+    }
+
+    studentState.currentVerseLines = lines;
 
     playerDiv.innerHTML = `
       <div id="verse-stage-wrap" style="height:100%; width:100%; position:relative; overflow:hidden; background:#fff;">

@@ -25,6 +25,8 @@ export interface StudentMediaItem {
   content?: string;
   reference?: string;
   translation?: string;
+  lines?: string[];
+  sourceLabel?: string;
 }
 
 export interface RemoteCommandData {

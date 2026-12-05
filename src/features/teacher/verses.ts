@@ -25,7 +25,88 @@ const VERSE_REFERENCE_PATTERN = new RegExp(
   'gi'
 );
 
-export function sendVerseToStudent(reference: string, translation = 'nkjv'): void {
+export interface FormattedVersePayload {
+  lines: string[];
+  sourceLabel?: string;
+}
+
+const VERSE_INLINE_TAGS = new Set(['strong', 'b', 'em', 'i', 'u', 'sup', 'span', 'br']);
+
+function sanitizeVerseInlineNode(node: Node): Node | null {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return document.createTextNode(node.textContent || '');
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE || !(node instanceof Element)) {
+    return null;
+  }
+
+  const tag = node.tagName.toLowerCase();
+  if (!VERSE_INLINE_TAGS.has(tag)) {
+    const frag = document.createDocumentFragment();
+    node.childNodes.forEach((child) => {
+      const clean = sanitizeVerseInlineNode(child);
+      if (clean) frag.appendChild(clean);
+    });
+    return frag;
+  }
+
+  const el = document.createElement(tag);
+  if (tag === 'span') {
+    const style = node.getAttribute('style') || '';
+    const colorMatch = style.match(/(?:^|;)\s*color\s*:\s*([^;]+)/i);
+    if (colorMatch && /^[#a-zA-Z0-9(),.\s%-]+$/.test(colorMatch[1].trim())) {
+      el.setAttribute('style', `color: ${colorMatch[1].trim()}`);
+    }
+  }
+
+  node.childNodes.forEach((child) => {
+    const clean = sanitizeVerseInlineNode(child);
+    if (clean) el.appendChild(clean);
+  });
+  return el;
+}
+
+function extractFormattedVerseFromBlockquote(
+  refEl: HTMLElement,
+): FormattedVersePayload | null {
+  const blockquote = refEl.closest('blockquote');
+  if (!blockquote) return null;
+
+  const lines: string[] = [];
+  const paragraphs = Array.from(blockquote.querySelectorAll('p'));
+  const blocks = paragraphs.length > 0 ? paragraphs : [blockquote];
+
+  for (const block of blocks) {
+    if (block !== blockquote && block.contains(refEl)) {
+      continue;
+    }
+    const wrapper = document.createElement('div');
+    block.childNodes.forEach((child) => {
+      if (child instanceof Element && child.contains(refEl)) return;
+      const clean = sanitizeVerseInlineNode(child);
+      if (clean) wrapper.appendChild(clean);
+    });
+    const plain = (wrapper.textContent || '').trim();
+    if (!plain || plain.includes('[Verse text not available')) continue;
+    lines.push(wrapper.innerHTML.trim());
+  }
+
+  if (lines.length === 0) return null;
+
+  const attrParagraph = refEl.closest('p');
+  const attrText = attrParagraph ? (attrParagraph.textContent || '').trim() : '';
+  const transMatch = attrText.match(/\(([A-Za-z0-9-]+)\)\s*$/);
+  return {
+    lines,
+    sourceLabel: transMatch ? transMatch[1].toUpperCase() : undefined,
+  };
+}
+
+export function sendVerseToStudent(
+  reference: string,
+  translation = 'nkjv',
+  formatted?: FormattedVersePayload | null,
+): void {
   if (!reference || !reference.trim()) return;
   teacherState.currentMediaType = 'verse';
   updateControlVisibility();
@@ -34,7 +115,9 @@ export function sendVerseToStudent(reference: string, translation = 'nkjv'): voi
       type: 'verse',
       reference: reference.trim(),
       translation: (translation || 'nkjv').trim(),
-      title: reference.trim()
+      title: reference.trim(),
+      ...(formatted?.lines?.length ? { lines: formatted.lines } : {}),
+      ...(formatted?.sourceLabel ? { sourceLabel: formatted.sourceLabel } : {}),
     }
   });
 }
@@ -57,7 +140,8 @@ export function attachVerseReferenceHandlers(container: Element): void {
           teacherState.classConfig?.bibleTranslation ||
           window.BIBLE_STUDY_CONFIG?.bibleTranslation ||
           'nkjv';
-        sendVerseToStudent(verse, translation);
+        const formatted = extractFormattedVerseFromBlockquote(ref);
+        sendVerseToStudent(verse, translation, formatted);
         ref.style.background = 'rgba(240, 180, 41, 0.3)';
         setTimeout(() => {
           ref.style.background = '';
