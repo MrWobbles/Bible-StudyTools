@@ -344,6 +344,17 @@
       </div>
       <div class="modal-body">
         <p id="editor-conflict-message"></p>
+        <div class="editor-conflict-nav">
+          <span id="conflict-diff-count" class="editor-conflict-diff-count"></span>
+          <div class="editor-conflict-nav-buttons">
+            <button id="btn-conflict-prev-change" class="btn btn-secondary btn-sm" type="button" title="Previous change">
+              <span class="material-symbols-outlined">keyboard_arrow_up</span> Prev change
+            </button>
+            <button id="btn-conflict-next-change" class="btn btn-secondary btn-sm" type="button" title="Next change">
+              <span class="material-symbols-outlined">keyboard_arrow_down</span> Next change
+            </button>
+          </div>
+        </div>
         <div class="editor-conflict-comparison">
           <section>
             <h4>Your version</h4>
@@ -356,6 +367,8 @@
         </div>
         <label for="editor-conflict-merge">Combine versions (HTML)</label>
         <textarea id="editor-conflict-merge" rows="8" spellcheck="false"></textarea>
+        <label for="editor-conflict-merge-preview" class="editor-conflict-preview-label">Combined version preview (updates highlighted vs. latest saved)</label>
+        <pre id="editor-conflict-merge-preview" class="editor-conflict-merge-preview"></pre>
       </div>
       <div class="modal-footer">
         <button id="btn-conflict-keep-local" class="btn btn-primary" type="button">Keep my version and save</button>

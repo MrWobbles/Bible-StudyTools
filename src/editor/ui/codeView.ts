@@ -15,6 +15,8 @@ export function getCodeViewHtml(): string | null {
   return editorState.editor ? editorState.editor.getHTML() : null;
 }
 
+let isSyncingCodeMirror = false;
+
 export function toggleCodeView(onDirty: () => void): void {
   const { editor } = editorState;
   if (!editor) return;
@@ -42,11 +44,11 @@ export function toggleCodeView(onDirty: () => void): void {
 
     codeTextarea.value = currentHtml;
     editorDiv.style.display = 'none';
-    codeTextarea.style.display = 'block';
     codeBtn.classList.add('is-active');
 
     // Initialize CodeMirror if available
     if (window.CodeMirror && !editorState.codeMirrorInstance) {
+      codeTextarea.style.display = 'none';
       const cm = window.CodeMirror.fromTextArea(codeTextarea, {
         mode: 'htmlmixed',
         theme: 'material-darker',
@@ -58,6 +60,7 @@ export function toggleCodeView(onDirty: () => void): void {
 
       // Sync changes from CodeMirror back to textarea
       cm.on('change', () => {
+        if (isSyncingCodeMirror) return;
         codeTextarea.value = cm.getValue();
         onDirty();
       });
@@ -66,9 +69,16 @@ export function toggleCodeView(onDirty: () => void): void {
     if (editorState.codeMirrorInstance) {
       const cm = editorState.codeMirrorInstance;
       cm.getWrapperElement().style.display = 'block';
-      cm.setValue(currentHtml);
+      isSyncingCodeMirror = true;
+      try {
+        cm.setValue(currentHtml);
+      } finally {
+        isSyncingCodeMirror = false;
+      }
       // Wait for display to take effect before refreshing
       setTimeout(() => cm.refresh(), 10);
+    } else {
+      codeTextarea.style.display = 'block';
     }
   } else {
     // Switch back to Rich Text View
@@ -81,10 +91,10 @@ export function toggleCodeView(onDirty: () => void): void {
       editorState.codeMirrorInstance.getWrapperElement().style.display = 'none';
       editorState.codeMirrorInstance.toTextArea(); // Destroy CodeMirror instance
       editorState.codeMirrorInstance = null;
-    } else {
-      codeTextarea.style.display = 'none';
     }
 
+    // Always hide the textarea (CodeMirror.toTextArea restores its prior display)
+    codeTextarea.style.display = 'none';
     editorDiv.style.display = 'block';
     codeBtn.classList.remove('is-active');
 

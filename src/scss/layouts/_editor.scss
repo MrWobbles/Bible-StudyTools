@@ -127,6 +127,83 @@ body.page--editor {
     font-family: Consolas, "Courier New", monospace;
   }
 
+  .editor-conflict-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--glass-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface-subtle);
+  }
+
+  .editor-conflict-diff-count {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .editor-conflict-nav-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    .btn-sm {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      font-size: 12px;
+
+      .material-symbols-outlined {
+        font-size: 16px;
+      }
+    }
+  }
+
+  .editor-conflict-preview-label {
+    display: block;
+    margin-top: 12px;
+  }
+
+  .editor-conflict-merge-preview {
+    margin-top: 6px;
+    min-height: 120px;
+    max-height: 220px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    padding: 12px;
+    border: 1px solid var(--glass-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--input-bg);
+    color: var(--text-primary);
+  }
+
+  .diff-change {
+    padding: 1px 3px;
+    border-radius: 3px;
+    color: inherit;
+  }
+
+  .diff-added {
+    background: rgba(34, 197, 94, 0.25);
+    border-bottom: 1.5px solid rgba(34, 197, 94, 0.75);
+  }
+
+  .diff-removed {
+    background: rgba(249, 115, 115, 0.24);
+    text-decoration: line-through;
+    border-bottom: 1.5px solid rgba(249, 115, 115, 0.75);
+  }
+
+  .diff-change-active {
+    outline: 2px solid var(--accent-amber, #facc15);
+    box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.28);
+  }
+
   .editor-main {
     grid-template-columns: 280px 1fr;
     flex: 1;

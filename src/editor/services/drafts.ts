@@ -1,7 +1,8 @@
 import { editorState, updateSaveStatus } from '../state';
-import { getHtmlText, isRecord } from '../types';
+import { isRecord } from '../types';
 import type { EditorConflictState, EditorDocument, EditorDraft } from '../types';
 import { getCodeViewHtml } from '../ui/codeView';
+import { renderConflictDiffViews } from './conflictDiff';
 import { openModal } from '../ui/modals';
 
 export function getEditorDraftKey(): string {
@@ -88,20 +89,12 @@ export function openEditorConflict({
     ? `\n\nPending class settings:\n${JSON.stringify(localUpdates, null, 2)}`
     : '';
 
-  const localEl = document.getElementById('editor-conflict-local');
-  if (localEl) {
-    localEl.textContent = `${getHtmlText(localHtml)}${pendingSettings}`;
-  }
-
-  const latestEl = document.getElementById('editor-conflict-latest');
-  if (latestEl) {
-    latestEl.textContent = getHtmlText(latestHtml);
-  }
-
   const mergeEl = document.getElementById('editor-conflict-merge');
   if (mergeEl instanceof HTMLTextAreaElement || mergeEl instanceof HTMLInputElement) {
     mergeEl.value = localHtml;
   }
+
+  renderConflictDiffViews(localHtml, latestHtml, pendingSettings, localHtml);
 
   const keepLocalBtn = document.getElementById('btn-conflict-keep-local');
   if (keepLocalBtn) {

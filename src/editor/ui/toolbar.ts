@@ -7,6 +7,7 @@ import {
   saveEditorMetadata,
   useLatestEditorVersion,
 } from '../services/documents';
+import { setupConflictDiffListeners } from '../services/conflictDiff';
 import { markEditorDirty } from '../services/drafts';
 import { insertImage, setupMediaDropSupport } from '../services/mediaSidebar';
 import {
@@ -193,6 +194,7 @@ export function setupEventListeners(onViewTeacher: () => void): void {
   document.getElementById('btn-conflict-apply-merge')?.addEventListener('click', () => {
     void applyMergedEditorVersion();
   });
+  setupConflictDiffListeners();
 
   document.getElementById('btn-view-teacher')?.addEventListener('click', onViewTeacher);
 
