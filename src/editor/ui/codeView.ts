@@ -85,15 +85,22 @@ export function toggleCodeView(onDirty: () => void): void {
     const newHtml = editorState.codeMirrorInstance
       ? editorState.codeMirrorInstance.getValue()
       : codeTextarea.value;
-    editor.commands.setContent(newHtml);
+
+    try {
+      editor.commands.setContent(newHtml);
+    } catch (err) {
+      console.error('Failed to apply code view HTML to editor:', err);
+    }
 
     if (editorState.codeMirrorInstance) {
       editorState.codeMirrorInstance.getWrapperElement().style.display = 'none';
-      editorState.codeMirrorInstance.toTextArea(); // Destroy CodeMirror instance
-      editorState.codeMirrorInstance = null;
     }
+    document.querySelectorAll('.CodeMirror').forEach((el) => {
+      if (el instanceof HTMLElement) {
+        el.style.display = 'none';
+      }
+    });
 
-    // Always hide the textarea (CodeMirror.toTextArea restores its prior display)
     codeTextarea.style.display = 'none';
     editorDiv.style.display = 'block';
     codeBtn.classList.remove('is-active');
