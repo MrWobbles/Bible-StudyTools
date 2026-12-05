@@ -39,7 +39,9 @@ assets/audio/*
 # assets/documents/ - TRACKED
 # assets/images/ - TRACKED
 
-# Electron build artifacts
-desktop/dist/
-desktop/build/
+# Git history
+.git/
+
+# Electron desktop app (not used on web server)
+desktop/
 assets/data/Can-I-Trust-the-Bible-Episode-1.mp4
