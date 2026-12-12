@@ -25,9 +25,17 @@ const VERSE_REFERENCE_PATTERN = new RegExp(
   'gi'
 );
 
-export interface FormattedVersePayload {
-  lines: string[];
+export interface FormattedVerseColumn {
+  reference: string;
+  title?: string;
+  lines?: string[];
   sourceLabel?: string;
+}
+
+export interface FormattedVersePayload {
+  lines?: string[];
+  sourceLabel?: string;
+  columns?: FormattedVerseColumn[];
 }
 
 const VERSE_INLINE_TAGS = new Set(['strong', 'b', 'em', 'i', 'u', 'sup', 'span', 'br']);
@@ -66,9 +74,9 @@ function sanitizeVerseInlineNode(node: Node): Node | null {
   return el;
 }
 
-function extractFormattedVerseFromBlockquote(
+function extractSingleBlockquotePayload(
   refEl: HTMLElement,
-): FormattedVersePayload | null {
+): { lines: string[]; sourceLabel?: string } | null {
   const blockquote = refEl.closest('blockquote');
   if (!blockquote) return null;
 
@@ -102,6 +110,56 @@ function extractFormattedVerseFromBlockquote(
   };
 }
 
+function extractFormattedVerseFromBlockquote(
+  refEl: HTMLElement,
+): FormattedVersePayload | null {
+  const row = refEl.closest('tr');
+  if (row) {
+    const cells = Array.from(row.querySelectorAll('td, th'));
+    const columns: FormattedVerseColumn[] = [];
+    for (const cell of cells) {
+      const cellRef = cell.querySelector('.verse-reference');
+      if (!(cellRef instanceof HTMLElement)) continue;
+      const refText = (cellRef.dataset.verse || cellRef.textContent || '').trim();
+      if (!refText) continue;
+      const single = extractSingleBlockquotePayload(cellRef);
+      if (single) {
+        columns.push({
+          reference: refText,
+          title: refText,
+          lines: single.lines,
+          sourceLabel: single.sourceLabel,
+        });
+      } else {
+        columns.push({ reference: refText, title: refText });
+      }
+    }
+    if (columns.length >= 2) {
+      return { columns };
+    }
+  }
+
+  const single = extractSingleBlockquotePayload(refEl);
+  if (single) {
+    return single;
+  }
+
+  const rawRef = (refEl.dataset.verse || refEl.textContent || '').trim();
+  if (rawRef.includes('|')) {
+    const refs = rawRef
+      .split('|')
+      .map((r) => r.trim())
+      .filter(Boolean);
+    if (refs.length >= 2) {
+      return {
+        columns: refs.map((r) => ({ reference: r, title: r })),
+      };
+    }
+  }
+
+  return null;
+}
+
 export function sendVerseToStudent(
   reference: string,
   translation = 'nkjv',
@@ -118,6 +176,7 @@ export function sendVerseToStudent(
       title: reference.trim(),
       ...(formatted?.lines?.length ? { lines: formatted.lines } : {}),
       ...(formatted?.sourceLabel ? { sourceLabel: formatted.sourceLabel } : {}),
+      ...(formatted?.columns?.length ? { columns: formatted.columns } : {}),
     }
   });
 }
@@ -134,13 +193,15 @@ export function attachVerseReferenceHandlers(container: Element): void {
     if (!(ref instanceof HTMLElement)) return;
     ref.addEventListener('click', (event: MouseEvent) => {
       event.preventDefault();
-      const verse = (ref.dataset.verse || ref.textContent || '').trim();
+      const targetRef =
+        (ref.closest('a.verse-reference') as HTMLElement | null) || ref;
+      const verse = (targetRef.dataset.verse || targetRef.textContent || '').trim();
       if (verse) {
         const translation =
           teacherState.classConfig?.bibleTranslation ||
           window.BIBLE_STUDY_CONFIG?.bibleTranslation ||
           'nkjv';
-        const formatted = extractFormattedVerseFromBlockquote(ref);
+        const formatted = extractFormattedVerseFromBlockquote(targetRef);
         sendVerseToStudent(verse, translation, formatted);
         ref.style.background = 'rgba(240, 180, 41, 0.3)';
         setTimeout(() => {

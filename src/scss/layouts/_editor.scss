@@ -413,6 +413,20 @@ body.page--editor {
       }
     }
 
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      margin: 12px 0;
+
+      td,
+      th {
+        vertical-align: top;
+        padding: 8px 10px;
+        border: 1px solid var(--glass-border-strong);
+      }
+    }
+
     sup {
       font-size: 0.72em;
       font-weight: 600;

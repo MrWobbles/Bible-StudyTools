@@ -92,6 +92,92 @@ function sanitizeVerseLineHtml(html: string): string {
   return wrapper.innerHTML.trim();
 }
 
+async function renderSideBySideVerseColumns(
+  playerDiv: Element,
+  media: StudentMediaItem,
+  preferredTranslations: string[],
+): Promise<void> {
+  const cols = media.columns || [];
+  const resolved = await Promise.all(
+    cols.map(async (col) => {
+      const colRef = (col.reference || col.title || '').trim();
+      if (Array.isArray(col.lines) && col.lines.length > 0) {
+        const cleanLines = col.lines.map(sanitizeVerseLineHtml).filter(Boolean);
+        if (cleanLines.length > 0) {
+          return {
+            title: col.title || colRef,
+            sourceLabel:
+              col.sourceLabel || (col.translation ? col.translation.toUpperCase() : 'Scripture'),
+            lines: cleanLines,
+          };
+        }
+      }
+      if (!colRef) return null;
+      const colTrans = col.translation ? [col.translation] : preferredTranslations;
+      const data = await fetchVerseData(colRef, colTrans);
+      if (!data) return null;
+      return {
+        title: data.title || colRef,
+        sourceLabel: data.sourceLabel || 'Scripture',
+        lines: Array.isArray(data.lines) ? data.lines : [],
+      };
+    }),
+  );
+
+  const validColumns = resolved.filter(
+    (c): c is { title: string; sourceLabel: string; lines: string[] } =>
+      Boolean(c && c.lines.length > 0),
+  );
+  if (validColumns.length === 0) throw new Error('Failed to fetch side-by-side passages');
+
+  studentState.currentVerseLines = [];
+  studentState.versePages = [];
+  studentState.currentVersePageIndex = 0;
+
+  const colHtml = validColumns
+    .map(
+      (col, idx) => `
+      <div class="verse-compare-col" style="display:flex; flex-direction:column; justify-content:space-between; min-width:0; height:100%; ${idx > 0 ? 'border-left: 2px solid #e2e8f0; padding-left: 28px;' : ''}">
+        <div class="verse-compare-body" style="flex:1; overflow:hidden; font-size:48px; line-height:1.45; color:#000; font-family:'Source Sans Pro','Segoe UI',Arial,sans-serif;">
+          ${col.lines.map((line) => `<p style="margin:0 0 12px 0; word-wrap:break-word; overflow-wrap:break-word;">${line}</p>`).join('')}
+        </div>
+        <div class="verse-meta" style="text-align:right; padding-top:16px;">
+          <h2 class="verse-title" style="color:#000; font-size:22px; margin:0 0 4px 0;">${escapeHtml(col.title)}</h2>
+          <div class="verse-source" style="color:#666; font-size:16px;">${escapeHtml(col.sourceLabel)}</div>
+        </div>
+      </div>
+    `,
+    )
+    .join('');
+
+  playerDiv.innerHTML = `
+    <div id="verse-stage-wrap" style="height:100%; width:100%; position:relative; overflow:hidden; background:#fff;">
+      <div id="verse-stage" style="width:${VERSE_STAGE_WIDTH}px; height:${VERSE_STAGE_HEIGHT}px; position:absolute; top:0; left:0; background:#fff; transform-origin: top left;">
+        <div style="position:absolute; inset:36px 40px; display:grid; grid-template-columns:repeat(${validColumns.length}, minmax(0, 1fr)); gap:28px;">
+          ${colHtml}
+        </div>
+      </div>
+    </div>
+  `;
+
+  fitVerseStage();
+  await waitForVerseFonts();
+  fitVerseStage();
+
+  const bodies = Array.from(playerDiv.querySelectorAll('.verse-compare-body')).filter(
+    (el): el is HTMLElement => el instanceof HTMLElement,
+  );
+  let fontSize = 48;
+  while (fontSize > 22) {
+    bodies.forEach((b) => {
+      b.style.fontSize = `${fontSize}px`;
+    });
+    const overflows = bodies.some((b) => b.scrollHeight > b.clientHeight + 2);
+    if (!overflows) break;
+    fontSize -= 2;
+  }
+}
+
 /**
  * Fetch and render a scripture passage onto the student stage with automatic pagination.
  */
@@ -100,7 +186,8 @@ export async function renderVerseMedia(media: StudentMediaItem): Promise<void> {
   if (!playerDiv) return;
 
   const reference = (media.reference || media.title || '').trim();
-  if (!reference) return;
+  const hasColumns = Array.isArray(media.columns) && media.columns.length >= 2;
+  if (!reference && !hasColumns) return;
 
   if (media.fullscreen) document.body.classList.add('fullscreen-mode');
 
@@ -120,6 +207,11 @@ export async function renderVerseMedia(media: StudentMediaItem): Promise<void> {
     studentState.verseFontSize = DEFAULT_VERSE_FONT_SIZE;
 
     const preferredTranslations = media.translation ? [media.translation] : ['nkjv', 'kjv'];
+
+    if (hasColumns) {
+      await renderSideBySideVerseColumns(playerDiv, media, preferredTranslations);
+      return;
+    }
 
     let title = reference;
     let sourceLabel = media.sourceLabel || (media.translation ? media.translation.toUpperCase() : 'Scripture');

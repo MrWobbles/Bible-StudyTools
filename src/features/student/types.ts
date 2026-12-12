@@ -14,6 +14,14 @@ export interface StudentMediaSource extends MediaSource {
   type?: string;
 }
 
+export interface StudentVerseColumn {
+  title?: string;
+  reference?: string;
+  translation?: string;
+  lines?: string[];
+  sourceLabel?: string;
+}
+
 export interface StudentMediaItem {
   type: string;
   title?: string;
@@ -27,6 +35,7 @@ export interface StudentMediaItem {
   translation?: string;
   lines?: string[];
   sourceLabel?: string;
+  columns?: StudentVerseColumn[];
 }
 
 export interface RemoteCommandData {

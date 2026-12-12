@@ -13,6 +13,7 @@ import { insertImage, setupMediaDropSupport } from '../services/mediaSidebar';
 import {
   handleVerseLookupByThought,
   insertVerseReference,
+  linkSelectedVersesSideBySide,
   saveBibleTranslationSetting,
 } from '../services/verseLookup';
 import { openVersionHistory, restoreSelectedVersion } from '../services/versions';
@@ -145,6 +146,10 @@ export function setupEventListeners(onViewTeacher: () => void): void {
 
   document.getElementById('btn-verse-lookup-thought')?.addEventListener('click', async () => {
     await handleVerseLookupByThought(openModal);
+  });
+
+  document.getElementById('btn-link-verses')?.addEventListener('click', () => {
+    linkSelectedVersesSideBySide();
   });
 
   document.querySelectorAll('.toolbar-btn[data-action]').forEach((btn) => {

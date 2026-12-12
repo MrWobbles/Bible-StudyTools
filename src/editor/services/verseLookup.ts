@@ -1,3 +1,5 @@
+import { DOMSerializer } from '@tiptap/pm/model';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { closeModal, editorState, updateSaveStatus } from '../state';
 import { matchesClassId } from '../types';
 import type { VerseLookupResult } from '../types';
@@ -16,6 +18,76 @@ function buildVerseBlockquoteHtml(
   return `<blockquote>${trimmedBody}<p style="text-align: right; font-size: 0.9em; color: #666;">— <a href="#" class="verse-reference" data-verse="${safeRef}">${reference}</a>${transSuffix}</p></blockquote>`;
 }
 
+function buildSideBySideTableHtml(blockquotes: string[]): string {
+  const cells = blockquotes.map((bq) => `<td>${bq}</td>`).join('');
+  return `<table><tbody><tr>${cells}</tr></tbody></table>`;
+}
+
+export function linkSelectedVersesSideBySide(): void {
+  const { editor } = editorState;
+  if (!editor) return;
+
+  const { from, to, empty } = editor.state.selection;
+  if (empty) {
+    alert('Highlight 2 or more existing verses (or verse references) to link them side by side.');
+    return;
+  }
+
+  const serializer = DOMSerializer.fromSchema(editor.schema);
+  const blockquotes: Array<{ node: ProseMirrorNode; pos: number }> = [];
+
+  editor.state.doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type.name === 'blockquote') {
+      blockquotes.push({ node, pos });
+      return false;
+    }
+    return undefined;
+  });
+
+  if (blockquotes.length >= 2) {
+    const first = blockquotes[0];
+    const last = blockquotes[blockquotes.length - 1];
+    const replaceFrom = first.pos;
+    const replaceTo = last.pos + last.node.nodeSize;
+
+    const htmlList = blockquotes.map(({ node }) => {
+      const wrap = document.createElement('div');
+      wrap.appendChild(serializer.serializeNode(node));
+      return wrap.innerHTML;
+    });
+
+    editor
+      .chain()
+      .focus()
+      .insertContentAt({ from: replaceFrom, to: replaceTo }, buildSideBySideTableHtml(htmlList))
+      .run();
+    return;
+  }
+
+  const sliceWrap = document.createElement('div');
+  sliceWrap.appendChild(serializer.serializeFragment(editor.state.doc.slice(from, to).content));
+  const refEls = Array.from(sliceWrap.querySelectorAll('.verse-reference, a[data-verse]'));
+  const refs = refEls
+    .map((el) => (el.getAttribute('data-verse') || el.textContent || '').trim())
+    .filter(Boolean);
+
+  if (refs.length >= 2) {
+    const joined = refs.join(' | ');
+    const safeJoined = joined.replace(/"/g, '&quot;');
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(
+        { from, to },
+        `<a href="#" class="verse-reference" data-verse="${safeJoined}">${joined}</a> `,
+      )
+      .run();
+    return;
+  }
+
+  alert('Highlight 2 or more existing verses (or verse references) to link them side by side.');
+}
+
 export async function insertVerseReference(): Promise<void> {
   const { editor } = editorState;
   if (!editor) return;
@@ -23,6 +95,8 @@ export async function insertVerseReference(): Promise<void> {
   const verseInput = verseInputEl instanceof HTMLInputElement ? verseInputEl.value.trim() : '';
   const insertTextEl = document.getElementById('insert-verse-text');
   const insertText = insertTextEl instanceof HTMLInputElement ? insertTextEl.checked : false;
+  const sideBySideEl = document.getElementById('verse-side-by-side');
+  const sideBySide = sideBySideEl instanceof HTMLInputElement ? sideBySideEl.checked : false;
   const translationEl = document.getElementById('bible-translation-select');
   const translation = translationEl instanceof HTMLSelectElement ? translationEl.value : 'nkjv';
 
@@ -31,14 +105,29 @@ export async function insertVerseReference(): Promise<void> {
     return;
   }
 
-  const safeVerseInput = verseInput.replace(/"/g, '&quot;');
+  const refs = verseInput
+    .split(/[;|]/)
+    .map((r) => r.trim())
+    .filter(Boolean);
+  const isMultiSideBySide = sideBySide && refs.length >= 2;
 
   if (!insertText) {
-    editor
-      .chain()
-      .focus()
-      .insertContent(`<a href="#" class="verse-reference" data-verse="${safeVerseInput}">${verseInput}</a> `)
-      .run();
+    if (isMultiSideBySide) {
+      const joined = refs.join(' | ');
+      const safeJoined = joined.replace(/"/g, '&quot;');
+      editor
+        .chain()
+        .focus()
+        .insertContent(`<a href="#" class="verse-reference" data-verse="${safeJoined}">${joined}</a> `)
+        .run();
+    } else {
+      const safeVerseInput = verseInput.replace(/"/g, '&quot;');
+      editor
+        .chain()
+        .focus()
+        .insertContent(`<a href="#" class="verse-reference" data-verse="${safeVerseInput}">${verseInput}</a> `)
+        .run();
+    }
   } else {
     const insertBtn = document.getElementById('btn-insert-verse');
     const originalText = insertBtn ? insertBtn.innerHTML : '';
@@ -49,29 +138,26 @@ export async function insertVerseReference(): Promise<void> {
     }
 
     try {
-      const verseData = await fetchVerseText(verseInput, translation);
+      const targetRefs = isMultiSideBySide ? refs : [verseInput];
+      const fetchedList = await Promise.all(
+        targetRefs.map(async (ref) => {
+          const verseData = await fetchVerseText(ref, translation);
+          if (verseData && verseData.text) {
+            return buildVerseBlockquoteHtml(verseData.title, verseData.text, verseData.translation);
+          }
+          console.warn('Could not fetch verse text for:', ref);
+          return buildVerseBlockquoteHtml(
+            ref,
+            '<p><em>[Verse text not available - please add manually]</em></p>',
+          );
+        }),
+      );
 
-      if (verseData && verseData.text) {
-        editor
-          .chain()
-          .focus()
-          .insertContent(
-            buildVerseBlockquoteHtml(verseData.title, verseData.text, verseData.translation),
-          )
-          .run();
-      } else {
-        console.warn('Could not fetch verse text for:', verseInput);
-        editor
-          .chain()
-          .focus()
-          .insertContent(
-            buildVerseBlockquoteHtml(
-              verseInput,
-              '<p><em>[Verse text not available - please add manually]</em></p>',
-            ),
-          )
-          .run();
-      }
+      const contentHtml = isMultiSideBySide
+        ? buildSideBySideTableHtml(fetchedList)
+        : fetchedList.join('');
+
+      editor.chain().focus().insertContent(contentHtml).run();
     } catch (err: unknown) {
       console.error('Error fetching verse:', err);
     } finally {
@@ -239,44 +325,53 @@ export async function handleVerseLookupByThought(
     );
   };
 
+  const handleInsertSelected = async (asSideBySide: boolean, triggerBtn: HTMLElement): Promise<void> => {
+    const currentEditor = editorState.editor;
+    if (!currentEditor) return;
+    const data = window._verseLookupThoughtResults;
+    if (!data || !data.verses) return;
+    const checkboxes = document.querySelectorAll('.verse-select-checkbox:checked');
+    if (!checkboxes.length) {
+      alert('Select at least one verse to insert.');
+      return;
+    }
+    const selected = Array.from(checkboxes)
+      .filter((cb): cb is HTMLInputElement => cb instanceof HTMLInputElement)
+      .map((cb) => data.verses[parseInt(cb.dataset.index || '', 10)])
+      .filter((v): v is VerseLookupResult => Boolean(v));
+    if (!selected.length) return;
+
+    const originalBtnHtml = triggerBtn.innerHTML;
+    if (triggerBtn instanceof HTMLButtonElement) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = 'Inserting...';
+    }
+    try {
+      const blocks = await Promise.all(selected.map(formatThoughtVerseHtml));
+      const contentHtml =
+        asSideBySide && blocks.length >= 2 ? buildSideBySideTableHtml(blocks) : blocks.join('');
+      currentEditor
+        .chain()
+        .focus()
+        .insertContentAt({ from: data.from, to: data.to }, contentHtml)
+        .run();
+      closeModal('verse-lookup-thought-modal');
+    } finally {
+      if (triggerBtn instanceof HTMLButtonElement) {
+        triggerBtn.innerHTML = originalBtnHtml;
+        triggerBtn.disabled = false;
+      }
+    }
+  };
+
   const insertSelectedBtn = document.getElementById('btn-insert-selected-verses');
   if (insertSelectedBtn) {
-    insertSelectedBtn.onclick = async () => {
-      const currentEditor = editorState.editor;
-      if (!currentEditor) return;
-      const data = window._verseLookupThoughtResults;
-      if (!data || !data.verses) return;
-      const checkboxes = document.querySelectorAll('.verse-select-checkbox:checked');
-      if (!checkboxes.length) {
-        alert('Select at least one verse to insert.');
-        return;
-      }
-      const selected = Array.from(checkboxes)
-        .filter((cb): cb is HTMLInputElement => cb instanceof HTMLInputElement)
-        .map((cb) => data.verses[parseInt(cb.dataset.index || '', 10)])
-        .filter((v): v is VerseLookupResult => Boolean(v));
-      if (!selected.length) return;
+    insertSelectedBtn.onclick = () => void handleInsertSelected(false, insertSelectedBtn);
+  }
 
-      const originalBtnHtml = insertSelectedBtn.innerHTML;
-      if (insertSelectedBtn instanceof HTMLButtonElement) {
-        insertSelectedBtn.disabled = true;
-        insertSelectedBtn.textContent = 'Inserting...';
-      }
-      try {
-        const blocks = await Promise.all(selected.map(formatThoughtVerseHtml));
-        currentEditor
-          .chain()
-          .focus()
-          .insertContentAt({ from: data.from, to: data.to }, blocks.join(''))
-          .run();
-        closeModal('verse-lookup-thought-modal');
-      } finally {
-        if (insertSelectedBtn instanceof HTMLButtonElement) {
-          insertSelectedBtn.innerHTML = originalBtnHtml;
-          insertSelectedBtn.disabled = false;
-        }
-      }
-    };
+  const insertSideBySideBtn = document.getElementById('btn-insert-selected-side-by-side');
+  if (insertSideBySideBtn) {
+    insertSideBySideBtn.onclick = () => void handleInsertSelected(true, insertSideBySideBtn);
   }
 
   document.querySelectorAll('.verse-result').forEach((el) => {

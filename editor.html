@@ -214,6 +214,9 @@
             <button class="toolbar-btn" id="btn-verse-lookup-thought" title="Verse Lookup by Thought">
               <span class="material-symbols-outlined">lightbulb</span>
             </button>
+            <button class="toolbar-btn" id="btn-link-verses" title="Link Selected Verses Side-by-Side">
+              <span class="material-symbols-outlined">view_column</span>
+            </button>
             <button class="toolbar-btn" id="btn-version-history" title="Version History">
               <span class="material-symbols-outlined">history</span>
             </button>
@@ -248,6 +251,7 @@
         </div>
         <div class="modal-footer">
           <button id="btn-insert-selected-verses" class="btn btn-primary" type="button"><span class="material-symbols-outlined">add</span>Insert Selected</button>
+          <button id="btn-insert-selected-side-by-side" class="btn btn-secondary" type="button"><span class="material-symbols-outlined">view_column</span>Side by Side</button>
           <button class="btn btn-secondary modal-close" data-modal="verse-lookup-thought-modal">Cancel</button>
         </div>
       </div>
@@ -260,14 +264,18 @@
         <button class="modal-close" data-modal="verse-modal">&times;</button>
       </div>
       <div class="modal-body">
-        <label for="verse-input">Enter verse reference (e.g., John 3:16 or Romans 5:1-8):</label>
+        <label for="verse-input">Enter verse reference (separate multiple with <code>;</code>, e.g. John 3:16; Romans 5:8):</label>
         <input type="text" id="verse-input" placeholder="John 3:16">
         <div id="verse-suggestions" class="suggestions"></div>
 
-        <div style="margin-top: 16px;">
+        <div style="margin-top: 16px; display: flex; flex-direction: column; gap: 10px;">
           <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
             <input type="checkbox" id="insert-verse-text" style="width: 18px; height: 18px;">
             <span>Also insert verse text below reference</span>
+          </label>
+          <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+            <input type="checkbox" id="verse-side-by-side" style="width: 18px; height: 18px;">
+            <span>Link verses side by side on screen (when entering 2+ with <code>;</code>)</span>
           </label>
         </div>
 
