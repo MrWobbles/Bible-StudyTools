@@ -1,3 +1,4 @@
+import { sanitizeVerseLineHtml } from '../shared/verseHtml';
 import {
   DEFAULT_VERSE_FONT_SIZE,
   DEFAULT_VERSE_SCALE,
@@ -45,51 +46,6 @@ async function waitForVerseFonts(timeoutMs = 1500): Promise<void> {
   } catch {
     // Ignore font-loading errors and continue rendering.
   }
-}
-
-const ALLOWED_VERSE_INLINE_TAGS = new Set(['strong', 'b', 'em', 'i', 'u', 'sup', 'span', 'br']);
-
-function sanitizeVerseInlineNode(node: Node): Node | null {
-  if (node.nodeType === Node.TEXT_NODE) {
-    return document.createTextNode(node.textContent || '');
-  }
-  if (node.nodeType !== Node.ELEMENT_NODE || !(node instanceof Element)) {
-    return null;
-  }
-  const tag = node.tagName.toLowerCase();
-  if (!ALLOWED_VERSE_INLINE_TAGS.has(tag)) {
-    const frag = document.createDocumentFragment();
-    node.childNodes.forEach((child) => {
-      const clean = sanitizeVerseInlineNode(child);
-      if (clean) frag.appendChild(clean);
-    });
-    return frag;
-  }
-
-  const el = document.createElement(tag);
-  if (tag === 'span') {
-    const style = node.getAttribute('style') || '';
-    const colorMatch = style.match(/(?:^|;)\s*color\s*:\s*([^;]+)/i);
-    if (colorMatch && /^[#a-zA-Z0-9(),.\s%-]+$/.test(colorMatch[1].trim())) {
-      el.setAttribute('style', `color: ${colorMatch[1].trim()}`);
-    }
-  }
-  node.childNodes.forEach((child) => {
-    const clean = sanitizeVerseInlineNode(child);
-    if (clean) el.appendChild(clean);
-  });
-  return el;
-}
-
-function sanitizeVerseLineHtml(html: string): string {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(`<body>${html}</body>`, 'text/html');
-  const wrapper = document.createElement('div');
-  doc.body.childNodes.forEach((child) => {
-    const clean = sanitizeVerseInlineNode(child);
-    if (clean) wrapper.appendChild(clean);
-  });
-  return wrapper.innerHTML.trim();
 }
 
 async function renderSideBySideVerseColumns(

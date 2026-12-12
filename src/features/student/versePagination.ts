@@ -1,4 +1,5 @@
 import { VERSE_LINE_HEIGHT, studentState } from './state';
+import { splitHtmlLine } from './verseHtmlSplit';
 
 /**
  * Apply current verse font size and line height to the verse container.
@@ -75,114 +76,42 @@ export function estimateMaxCharsPerLine(
   return Math.max(1, maxChars - safetyBuffer);
 }
 
-interface OpenTagEntry {
-  tagName: string;
-  openTag: string;
-}
-
-function tokenizeHtmlLine(html: string): string[] {
-  return html.match(/<[^>]+>|[^\s<]+|\s+/g) || [];
-}
-
 function splitLongLine(text: string, measurer: HTMLElement, maxHeight: number): string[] {
-  if (!text.includes('<')) {
-    const words = text.split(/\s+/).filter(Boolean);
-    if (words.length <= 1) return [text];
-
-    const chunks: string[] = [];
-    let current = '';
-
-    for (const word of words) {
-      const candidate = current ? `${current} ${word}` : word;
-      measurer.innerHTML = `<p style="margin:0; padding:0; word-wrap: break-word; overflow-wrap: break-word;">${candidate}</p>`;
-      const para = measurer.firstElementChild;
-      const height = para ? para.getBoundingClientRect().height : 0;
-
-      if (height <= maxHeight) {
-        current = candidate;
-      } else {
-        if (current) chunks.push(current);
-
-        measurer.innerHTML = `<p style="margin:0; padding:0; word-wrap: break-word; overflow-wrap: break-word;">${word}</p>`;
-        const wordPara = measurer.firstElementChild;
-        const wordHeight = wordPara ? wordPara.getBoundingClientRect().height : 0;
-
-        if (wordHeight > maxHeight) {
-          chunks.push(word);
-          current = '';
-        } else {
-          current = word;
-        }
-      }
-    }
-
-    if (current) chunks.push(current);
-    return chunks.length > 0 ? chunks : [text];
+  if (text.includes('<')) {
+    return splitHtmlLine(text, measurer, maxHeight);
   }
 
-  const tokens = tokenizeHtmlLine(text);
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length <= 1) return [text];
+
   const chunks: string[] = [];
-  const openTags: OpenTagEntry[] = [];
   let current = '';
-  let currentHasText = false;
 
-  const closeTags = (stack: OpenTagEntry[]): string =>
-    [...stack].reverse().map((entry) => `</${entry.tagName}>`).join('');
-
-  const reopenTags = (stack: OpenTagEntry[]): string =>
-    stack.map((entry) => entry.openTag).join('');
-
-  for (const token of tokens) {
-    if (token.startsWith('<')) {
-      const closeMatch = token.match(/^<\/([a-zA-Z0-9]+)/);
-      if (closeMatch) {
-        const tagName = closeMatch[1].toLowerCase();
-        for (let i = openTags.length - 1; i >= 0; i--) {
-          if (openTags[i].tagName === tagName) {
-            openTags.splice(i, 1);
-            break;
-          }
-        }
-        current += token;
-        continue;
-      }
-
-      const selfClosing = token.endsWith('/>') || /^<br\b/i.test(token);
-      if (!selfClosing) {
-        const openMatch = token.match(/^<([a-zA-Z0-9]+)/);
-        if (openMatch) {
-          openTags.push({ tagName: openMatch[1].toLowerCase(), openTag: token });
-        }
-      }
-      current += token;
-      continue;
-    }
-
-    if (/^\s+$/.test(token)) {
-      if (currentHasText) {
-        current += ' ';
-      }
-      continue;
-    }
-
-    const candidate = `${current}${token}${closeTags(openTags)}`;
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
     measurer.innerHTML = `<p style="margin:0; padding:0; word-wrap: break-word; overflow-wrap: break-word;">${candidate}</p>`;
     const para = measurer.firstElementChild;
     const height = para ? para.getBoundingClientRect().height : 0;
 
-    if (height <= maxHeight || !currentHasText) {
-      current += token;
-      currentHasText = true;
+    if (height <= maxHeight) {
+      current = candidate;
     } else {
-      chunks.push(`${current.trimEnd()}${closeTags(openTags)}`);
-      current = `${reopenTags(openTags)}${token}`;
-      currentHasText = true;
+      if (current) chunks.push(current);
+
+      measurer.innerHTML = `<p style="margin:0; padding:0; word-wrap: break-word; overflow-wrap: break-word;">${word}</p>`;
+      const wordPara = measurer.firstElementChild;
+      const wordHeight = wordPara ? wordPara.getBoundingClientRect().height : 0;
+
+      if (wordHeight > maxHeight) {
+        chunks.push(word);
+        current = '';
+      } else {
+        current = word;
+      }
     }
   }
 
-  if (currentHasText) {
-    chunks.push(`${current.trimEnd()}${closeTags(openTags)}`);
-  }
+  if (current) chunks.push(current);
   return chunks.length > 0 ? chunks : [text];
 }
 
