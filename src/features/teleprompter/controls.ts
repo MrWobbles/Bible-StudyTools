@@ -170,16 +170,16 @@ export function setupControls(): void {
     } else if (e.key === 'Tab') {
       e.preventDefault();
       toggleViewMode();
-    } else if (e.key === 'ArrowRight' || e.key === '+' || e.key === '=') {
+    } else if (e.key === '+' || e.key === '=') {
       e.preventDefault();
       changeScrollSpeed(step);
-    } else if (e.key === 'ArrowLeft' || e.key === '-' || e.key === '_') {
+    } else if (e.key === '-' || e.key === '_') {
       e.preventDefault();
       changeScrollSpeed(-step);
-    } else if (e.key === 'ArrowDown') {
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
       e.preventDefault();
       sendDisplayMessage({ type: 'verseNext' });
-    } else if (e.key === 'ArrowUp') {
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
       e.preventDefault();
       sendDisplayMessage({ type: 'versePrevious' });
     } else if (e.key === 'r' || e.key === 'R') {
