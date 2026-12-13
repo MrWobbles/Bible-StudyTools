@@ -43,13 +43,14 @@ export function decodeTileMedia(a: HTMLAnchorElement): TeleprompterMedia | null 
 }
 
 // Build a line's HTML, keeping links clickable and word-wrapping text
-export function buildLineHtml(node: Node): string {
+export function buildLineHtml(node: Node, preserveBlocks = false): string {
   return Array.from(node.childNodes).map((child) => {
     if (child.nodeType === Node.TEXT_NODE) return wrapWordsInSpans(child.textContent || '');
     if (!(child instanceof Element) || child.tagName === 'IMG') return '';
-    // Nested list items are emitted as their own lines
-    if (child.tagName === 'UL' || child.tagName === 'OL') return '';
-    const inner = buildLineHtml(child);
+    // Nested list items outside blockquotes are emitted as their own lines
+    if (!preserveBlocks && (child.tagName === 'UL' || child.tagName === 'OL')) return '';
+    if (child.tagName === 'BR') return '<br>';
+    const inner = buildLineHtml(child, preserveBlocks);
     if (child instanceof HTMLAnchorElement) {
       const tileMedia = decodeTileMedia(child);
       if (tileMedia) {
@@ -63,6 +64,15 @@ export function buildLineHtml(node: Node): string {
       const url = safeMediaUrl(child.getAttribute('href'));
       if (!url) return inner;
       return `<a class="teleprompter__link" href="${escapeAttr(url)}" data-url="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
+    }
+    if (child.tagName === 'SUP') return inner ? `<sup>${inner}</sup>` : '';
+    if (preserveBlocks) {
+      if (child.tagName === 'P') return inner ? `<p>${inner}</p>` : '';
+      if (child.tagName === 'UL') return inner ? `<ul>${inner}</ul>` : '';
+      if (child.tagName === 'OL') return inner ? `<ol>${inner}</ol>` : '';
+      if (child.tagName === 'LI') return inner ? `<li>${inner}</li>` : '';
+      if (child.tagName === 'EM' || child.tagName === 'I') return inner ? `<em>${inner}</em>` : '';
+      if (child.tagName === 'STRONG' || child.tagName === 'B') return inner ? `<strong>${inner}</strong>` : '';
     }
     return inner;
   }).join('');
@@ -95,7 +105,7 @@ export function buildEditorNotesIndex(): void {
     const blocks: OutlineBlock[] = [];
     let currentSection = state.classConfig.title || 'Notes';
 
-    const elements = doc.body.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, img');
+    const elements = doc.body.querySelectorAll('h1, h2, h3, h4, h5, h6, blockquote, p, li, img');
     const seenImages = new Set<HTMLImageElement>();
     const pushImage = (img: Element): void => {
       if (!(img instanceof HTMLImageElement)) return;
@@ -115,6 +125,12 @@ export function buildEditorNotesIndex(): void {
     elements.forEach((el) => {
       const tagName = el.tagName.toLowerCase();
 
+      // Keep blockquote contents grouped as a single block instead of separate lines
+      if (el.parentElement?.closest('blockquote')) {
+        if (tagName === 'img') pushImage(el);
+        return;
+      }
+
       // A paragraph inside a list item is already covered by the li
       if (tagName === 'p' && el.closest('li')) {
         el.querySelectorAll('img').forEach(pushImage);
@@ -127,7 +143,7 @@ export function buildEditorNotesIndex(): void {
       }
 
       const clone = el.cloneNode(true);
-      if (clone instanceof Element) {
+      if (clone instanceof Element && tagName !== 'blockquote') {
         clone.querySelectorAll('ul, ol').forEach(n => n.remove());
       }
       const text = clone.textContent?.trim();
@@ -138,6 +154,16 @@ export function buildEditorNotesIndex(): void {
             text,
             html: buildLineHtml(el),
             type: 'heading',
+            sectionTitle: currentSection
+          });
+        } else if (tagName === 'blockquote') {
+          const anchors = Array.from(el.querySelectorAll('a'));
+          blocks.push({
+            text,
+            html: buildLineHtml(el, true),
+            verse: anchors.map(getVerseRef).find(Boolean) || '',
+            media: anchors.map(decodeTileMedia).find(Boolean) || null,
+            type: 'blockquote',
             sectionTitle: currentSection
           });
         } else if (tagName === 'p' || tagName === 'li') {
@@ -209,8 +235,15 @@ export function renderScriptFlow(): void {
     if (point.type === 'image') {
       return `<figure class="teleprompter__line teleprompter__line--image" data-point-index="${idx}" style="background:red;height:1px;left:-100px;width:calc(100% + 100px);"><img src="${escapeAttr(point.url)}" alt="${escapeAttr(point.title)}"></figure>`;
     }
-    const tag = point.type === 'heading' ? 'h2' : 'div';
-    return `<${tag} class="teleprompter__line teleprompter__line--${point.type}" data-point-index="${idx}">${point.html ?? wrapWordsInSpans(point.text)}</${tag}>`;
+    const tag = point.type === 'heading'
+      ? 'h2'
+      : point.type === 'blockquote'
+        ? 'blockquote'
+        : 'div';
+    const verseAttr = point.type === 'blockquote' && point.verse
+      ? ` data-verse-block="${escapeAttr(point.verse)}"`
+      : '';
+    return `<${tag} class="teleprompter__line teleprompter__line--${point.type}" data-point-index="${idx}"${verseAttr}>${point.html ?? wrapWordsInSpans(point.text)}</${tag}>`;
   }).join('');
   flow.dataset.rendered = String(state.allOutlinePoints.length);
 }

@@ -14,9 +14,13 @@ export function smoothScrollToPoint(pointIndex: number): void {
   if (!container) return;
 
   const containerTop = container.getBoundingClientRect().top;
+  const rect = pointElement.getBoundingClientRect();
+  const isVerseBlock = pointElement.matches('blockquote[data-verse-block]');
+  if (isVerseBlock) pausedVerseLinks.add(pointElement);
+  const anchorY = isVerseBlock ? rect.bottom : rect.top;
   const targetOffset =
     container.scrollTop +
-    pointElement.getBoundingClientRect().top -
+    anchorY -
     containerTop -
     container.clientHeight * 0.30; // Keep at 30% from top
   state.targetScrollPosition = Math.max(0, targetOffset);
@@ -129,11 +133,35 @@ export function resetScrollSpeed(): void {
   debug(`Speed reset to default: ${DEFAULT_SCROLL_VELOCITY} px/s`);
 }
 
-// Auto-pause once when a verse link reaches the reading line
+// Auto-pause once when a verse reaches the reading line; for verse blockquotes,
+// jump straight to the bottom of the blockquote so reading can resume right after it
 function pauseAtVerseLink(container: HTMLElement): boolean {
+  if (state.viewMode !== 'word') return false;
   const readingLine = container.getBoundingClientRect().top + container.clientHeight * 0.30;
   let shouldPause = false;
+
+  const verseBlocks = document.querySelectorAll('#script-flow blockquote[data-verse-block]');
+  for (const block of verseBlocks) {
+    const rect = block.getBoundingClientRect();
+    if (rect.top > readingLine) {
+      pausedVerseLinks.delete(block); // scrolled back above it; re-arm
+    } else if (!pausedVerseLinks.has(block)) {
+      pausedVerseLinks.add(block);
+      // Ignore blockquotes already well past (e.g. after a manual jump)
+      if (readingLine - rect.top < 120) {
+        const delta = rect.bottom - readingLine;
+        if (delta > 0) {
+          container.scrollTop += delta;
+          state.scrollRemainder = 0;
+          syncCurrentPointToScroll(container);
+        }
+        return true;
+      }
+    }
+  }
+
   document.querySelectorAll('#script-flow a[data-verse]').forEach((link) => {
+    if (link.closest('blockquote[data-verse-block]')) return;
     const top = link.getBoundingClientRect().top;
     if (top > readingLine) {
       pausedVerseLinks.delete(link); // scrolled back above it; re-arm

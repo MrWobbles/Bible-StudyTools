@@ -1,5 +1,5 @@
 export type ViewMode = 'word' | 'scroll';
-export type BlockType = 'heading' | 'bullet' | 'paragraph' | 'image' | 'sentence';
+export type BlockType = 'heading' | 'bullet' | 'paragraph' | 'image' | 'sentence' | 'blockquote';
 export type SpeechAvailability = 'available' | 'downloading' | 'downloadable' | 'unavailable';
 
 export interface ClassEditorContent {

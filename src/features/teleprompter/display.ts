@@ -108,7 +108,8 @@ export function clearDisplay(): void {
 // Images show when reached; a verse shows once the line before it is current
 export function triggerMediaForIndex(index: number): void {
   let active: { id: string; show: () => void } | null = null;
-  const last = Math.min(index + 1, state.allOutlinePoints.length - 1);
+  const currentHasVerse = Boolean(state.allOutlinePoints[index]?.verse);
+  const last = currentHasVerse ? index : Math.min(index + 1, state.allOutlinePoints.length - 1);
   for (let i = 0; i <= last; i++) {
     const point = state.allOutlinePoints[i];
     if (point.type === 'image' && i <= index) {
