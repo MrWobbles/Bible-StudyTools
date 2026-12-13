@@ -211,7 +211,14 @@ export function setupControls(): void {
           /* ignore malformed media payload */
         }
       } else if (link.dataset.verse) {
-        showVerseOnDisplay(link.dataset.verse);
+        const lineEl = link.closest('[data-point-index]');
+        const idx = lineEl instanceof HTMLElement ? Number(lineEl.dataset.pointIndex) : NaN;
+        const point = Number.isInteger(idx) ? state.allOutlinePoints[idx] : undefined;
+        showVerseOnDisplay(point?.verseColumns?.length ? (point.verse || link.dataset.verse) : link.dataset.verse, {
+          columns: point?.verseColumns,
+          lines: point?.verseLines,
+          sourceLabel: point?.verseSourceLabel
+        });
       } else if (link.dataset.url) {
         showLinkOnDisplay(link.dataset.url);
       }

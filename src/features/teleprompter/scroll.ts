@@ -15,7 +15,7 @@ export function smoothScrollToPoint(pointIndex: number): void {
 
   const containerTop = container.getBoundingClientRect().top;
   const rect = pointElement.getBoundingClientRect();
-  const isVerseBlock = pointElement.matches('blockquote[data-verse-block]');
+  const isVerseBlock = pointElement.matches('[data-verse-block]');
   if (isVerseBlock) pausedVerseLinks.add(pointElement);
   const anchorY = isVerseBlock ? rect.bottom : rect.top;
   const targetOffset =
@@ -140,7 +140,7 @@ function pauseAtVerseLink(container: HTMLElement): boolean {
   const readingLine = container.getBoundingClientRect().top + container.clientHeight * 0.30;
   let shouldPause = false;
 
-  const verseBlocks = document.querySelectorAll('#script-flow blockquote[data-verse-block]');
+  const verseBlocks = document.querySelectorAll('#script-flow [data-verse-block]');
   for (const block of verseBlocks) {
     const rect = block.getBoundingClientRect();
     if (rect.top > readingLine) {
@@ -161,7 +161,7 @@ function pauseAtVerseLink(container: HTMLElement): boolean {
   }
 
   document.querySelectorAll('#script-flow a[data-verse]').forEach((link) => {
-    if (link.closest('blockquote[data-verse-block]')) return;
+    if (link.closest('[data-verse-block]')) return;
     const top = link.getBoundingClientRect().top;
     if (top > readingLine) {
       pausedVerseLinks.delete(link); // scrolled back above it; re-arm

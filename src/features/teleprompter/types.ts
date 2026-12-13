@@ -1,5 +1,5 @@
 export type ViewMode = 'word' | 'scroll';
-export type BlockType = 'heading' | 'bullet' | 'paragraph' | 'image' | 'sentence' | 'blockquote';
+export type BlockType = 'heading' | 'bullet' | 'paragraph' | 'image' | 'sentence' | 'blockquote' | 'verse-compare';
 export type SpeechAvailability = 'available' | 'downloading' | 'downloadable' | 'unavailable';
 
 export interface ClassEditorContent {
@@ -10,11 +10,21 @@ export interface TeleprompterClassConfig extends ClassConfig {
   content?: ClassEditorContent;
 }
 
+export interface TeleprompterVerseColumn {
+  reference: string;
+  title?: string;
+  lines?: string[];
+  sourceLabel?: string;
+}
+
 export interface TeleprompterMedia {
   type: string;
   title?: string;
   reference?: string;
   translation?: string;
+  lines?: string[];
+  sourceLabel?: string;
+  columns?: TeleprompterVerseColumn[];
   url?: string;
   sources?: Array<{ url?: string }>;
   fullscreen?: boolean;
@@ -25,6 +35,9 @@ export interface OutlineBlock {
   text: string;
   html?: string;
   verse?: string;
+  verseColumns?: TeleprompterVerseColumn[];
+  verseLines?: string[];
+  verseSourceLabel?: string;
   media?: TeleprompterMedia | null;
   url?: string;
   title?: string;

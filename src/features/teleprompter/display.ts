@@ -1,5 +1,10 @@
 import { state } from './state';
-import type { DisplayMessagePayload, IndexedOutlinePoint, TeleprompterMedia } from './types';
+import type {
+  DisplayMessagePayload,
+  IndexedOutlinePoint,
+  TeleprompterMedia,
+  TeleprompterVerseColumn
+} from './types';
 
 export function escapeAttr(value: string | undefined | null): string {
   return String(value ?? '')
@@ -59,18 +64,42 @@ export function showImageOnDisplay(point: IndexedOutlinePoint): void {
   });
 }
 
-export function showVerseOnDisplay(reference: string, translationOverride?: string): void {
-  let translation = translationOverride || 'nkjv';
-  if (!translationOverride) {
+export interface VerseDisplayOptions {
+  translationOverride?: string;
+  columns?: TeleprompterVerseColumn[];
+  lines?: string[];
+  sourceLabel?: string;
+}
+
+export function showVerseOnDisplay(reference: string, options?: string | VerseDisplayOptions): void {
+  const opts: VerseDisplayOptions = typeof options === 'string' ? { translationOverride: options } : (options || {});
+  let translation = opts.translationOverride || 'nkjv';
+  if (!opts.translationOverride) {
     try {
       translation = localStorage.getItem('bible-translation-preference') || 'nkjv';
     } catch {
       /* ignore storage errors */
     }
   }
+  let columns = opts.columns;
+  if ((!columns || columns.length < 2) && reference.includes('|')) {
+    const refs = reference.split('|').map(r => r.trim()).filter(Boolean);
+    if (refs.length >= 2) {
+      columns = refs.map(r => ({ reference: r, title: r }));
+    }
+  }
   sendDisplayMessage({
     type: 'displayMedia',
-    media: { type: 'verse', reference, translation, title: reference, fullscreen: true }
+    media: {
+      type: 'verse',
+      reference,
+      translation,
+      title: reference,
+      fullscreen: true,
+      ...(columns && columns.length >= 2 ? { columns } : {}),
+      ...(opts.lines?.length ? { lines: opts.lines } : {}),
+      ...(opts.sourceLabel ? { sourceLabel: opts.sourceLabel } : {})
+    }
   });
 }
 
@@ -119,7 +148,12 @@ export function triggerMediaForIndex(index: number): void {
       active = { id: `media-${i}`, show: () => showMediaOnDisplay(media) };
     } else if (point.verse && Math.max(0, i - 1) <= index) {
       const verse = point.verse;
-      active = { id: `verse-${i}`, show: () => showVerseOnDisplay(verse) };
+      const verseOpts: VerseDisplayOptions = {
+        columns: point.verseColumns,
+        lines: point.verseLines,
+        sourceLabel: point.verseSourceLabel
+      };
+      active = { id: `verse-${i}`, show: () => showVerseOnDisplay(verse, verseOpts) };
     }
   }
 

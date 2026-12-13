@@ -2,6 +2,9 @@ import { debug, errorLog } from './debug';
 import { escapeAttr, safeMediaUrl } from './display';
 import { getErrorMessage, state } from './state';
 import type { OutlineBlock, TeleprompterMedia } from './types';
+import { extractBlockquoteVerseLines, extractSideBySideVerseRow, getVerseRef } from './verses';
+
+export { getVerseRef };
 
 // Wrap each word in a span for highlighting
 export function wrapWordsInSpans(text: string): string {
@@ -15,16 +18,6 @@ export function wrapWordsInSpans(text: string): string {
     const sanitizedWord = word.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     return `<span class="teleprompter__word" data-word-idx="${idx}">${sanitizedWord}</span>`;
   }).join('');
-}
-
-// Older saved notes lost data-verse, so a bare "#" link falls back to its text
-export function getVerseRef(a: HTMLAnchorElement): string {
-  const explicit = a.dataset?.verse?.trim();
-  if (explicit) return explicit;
-  const href = (a.getAttribute('href') || '').trim();
-  const text = (a.textContent || '').trim();
-  if ((href === '' || href === '#') && /^[1-3]?\s?[A-Za-z]+\.?\s+\d+/.test(text)) return text;
-  return '';
 }
 
 // Editor media tiles carry the full media object in a bst-media: href
@@ -105,8 +98,9 @@ export function buildEditorNotesIndex(): void {
     const blocks: OutlineBlock[] = [];
     let currentSection = state.classConfig.title || 'Notes';
 
-    const elements = doc.body.querySelectorAll('h1, h2, h3, h4, h5, h6, blockquote, p, li, img');
+    const elements = doc.body.querySelectorAll('h1, h2, h3, h4, h5, h6, tr, blockquote, p, li, img');
     const seenImages = new Set<HTMLImageElement>();
+    const handledRows = new Set<Element>();
     const pushImage = (img: Element): void => {
       if (!(img instanceof HTMLImageElement)) return;
       if (seenImages.has(img)) return;
@@ -124,6 +118,38 @@ export function buildEditorNotesIndex(): void {
 
     elements.forEach((el) => {
       const tagName = el.tagName.toLowerCase();
+
+      // Skip descendants of a side-by-side verse table row already grouped into one block
+      const parentRow = el.parentElement?.closest('tr');
+      if (parentRow && handledRows.has(parentRow)) {
+        if (tagName === 'img') pushImage(el);
+        return;
+      }
+
+      if (tagName === 'tr') {
+        const sideBySide = extractSideBySideVerseRow(el);
+        if (sideBySide) {
+          handledRows.add(el);
+          const columns = sideBySide.map((cell) => cell.column);
+          const colHtml = sideBySide
+            .map((cell) => `<blockquote class="teleprompter__compare-col">${buildLineHtml(cell.element, true)}</blockquote>`)
+            .join('');
+          const text = sideBySide
+            .map((cell) => cell.element.textContent?.trim() || '')
+            .filter(Boolean)
+            .join(' ');
+          blocks.push({
+            text: text || columns.map((c) => c.reference).join(' | '),
+            html: colHtml,
+            verse: columns.map((c) => c.reference).join(' | '),
+            verseColumns: columns,
+            type: 'verse-compare',
+            sectionTitle: currentSection
+          });
+          el.querySelectorAll('img').forEach(pushImage);
+        }
+        return;
+      }
 
       // Keep blockquote contents grouped as a single block instead of separate lines
       if (el.parentElement?.closest('blockquote')) {
@@ -158,10 +184,14 @@ export function buildEditorNotesIndex(): void {
           });
         } else if (tagName === 'blockquote') {
           const anchors = Array.from(el.querySelectorAll('a'));
+          const verse = anchors.map(getVerseRef).find(Boolean) || '';
+          const extracted = verse ? extractBlockquoteVerseLines(el) : null;
           blocks.push({
             text,
             html: buildLineHtml(el, true),
-            verse: anchors.map(getVerseRef).find(Boolean) || '',
+            verse,
+            verseLines: extracted?.lines,
+            verseSourceLabel: extracted?.sourceLabel,
             media: anchors.map(decodeTileMedia).find(Boolean) || null,
             type: 'blockquote',
             sectionTitle: currentSection
@@ -205,6 +235,9 @@ export function buildEditorNotesIndex(): void {
       text: block.text,
       html: block.html,
       verse: block.verse,
+      verseColumns: block.verseColumns,
+      verseLines: block.verseLines,
+      verseSourceLabel: block.verseSourceLabel,
       media: block.media,
       url: block.url,
       title: block.title,
@@ -234,6 +267,11 @@ export function renderScriptFlow(): void {
   flow.innerHTML = state.allOutlinePoints.map((point, idx) => {
     if (point.type === 'image') {
       return `<figure class="teleprompter__line teleprompter__line--image" data-point-index="${idx}" style="background:red;height:1px;left:-100px;width:calc(100% + 100px);"><img src="${escapeAttr(point.url)}" alt="${escapeAttr(point.title)}"></figure>`;
+    }
+    if (point.type === 'verse-compare') {
+      const colCount = Math.max(2, point.verseColumns?.length || 2);
+      const verseAttr = point.verse ? ` data-verse-block="${escapeAttr(point.verse)}"` : '';
+      return `<div class="teleprompter__line teleprompter__line--verse-compare" data-point-index="${idx}"${verseAttr} style="--compare-cols: ${colCount}">${point.html ?? wrapWordsInSpans(point.text)}</div>`;
     }
     const tag = point.type === 'heading'
       ? 'h2'
