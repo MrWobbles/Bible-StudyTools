@@ -268,7 +268,7 @@ export function ensureVersePagesFit(): void {
     const hasOverflow = studentState.versePages.some((page) => pageOverflows(page, containerHeight));
     if (!hasOverflow) break;
 
-    const nextSize = Math.max(40, studentState.verseFontSize - 2);
+    const nextSize = Math.max(24, studentState.verseFontSize - 2);
     if (nextSize === studentState.verseFontSize) break;
     studentState.verseFontSize = nextSize;
     applyVerseTypography();

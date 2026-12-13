@@ -93,11 +93,11 @@ async function renderSideBySideVerseColumns(
   const colHtml = validColumns
     .map(
       (col, idx) => `
-      <div class="verse-compare-col" style="display:flex; flex-direction:column; justify-content:space-between; min-width:0; height:100%; ${idx > 0 ? 'border-left: 2px solid #e2e8f0; padding-left: 28px;' : ''}">
-        <div class="verse-compare-body" style="flex:1; overflow:hidden; font-size:48px; line-height:1.45; color:#000; font-family:'Source Sans Pro','Segoe UI',Arial,sans-serif;">
+      <div class="verse-compare-col" style="display:flex; flex-direction:column; justify-content:space-between; min-width:0; min-height:0; height:100%; overflow:hidden; ${idx > 0 ? 'border-left: 2px solid #e2e8f0; padding-left: 28px;' : ''}">
+        <div class="verse-compare-body" style="flex:1; min-height:0; overflow:hidden; font-size:48px; line-height:1.45; color:#000; font-family:'Source Sans Pro','Segoe UI',Arial,sans-serif;">
           ${col.lines.map((line) => `<p style="margin:0 0 12px 0; word-wrap:break-word; overflow-wrap:break-word;">${line}</p>`).join('')}
         </div>
-        <div class="verse-meta" style="text-align:right; padding-top:16px;">
+        <div class="verse-meta" style="flex-shrink:0; text-align:right; padding-top:16px;">
           <h2 class="verse-title" style="color:#000; font-size:22px; margin:0 0 4px 0;">${escapeHtml(col.title)}</h2>
           <div class="verse-source" style="color:#666; font-size:16px;">${escapeHtml(col.sourceLabel)}</div>
         </div>
@@ -109,7 +109,7 @@ async function renderSideBySideVerseColumns(
   playerDiv.innerHTML = `
     <div id="verse-stage-wrap" style="height:100%; width:100%; position:relative; overflow:hidden; background:#fff;">
       <div id="verse-stage" style="width:${VERSE_STAGE_WIDTH}px; height:${VERSE_STAGE_HEIGHT}px; position:absolute; top:0; left:0; background:#fff; transform-origin: top left;">
-        <div style="position:absolute; inset:36px 40px; display:grid; grid-template-columns:repeat(${validColumns.length}, minmax(0, 1fr)); gap:28px;">
+        <div style="position:absolute; inset:36px 40px; display:grid; grid-template-columns:repeat(${validColumns.length}, minmax(0, 1fr)); grid-template-rows:minmax(0, 1fr); gap:28px;">
           ${colHtml}
         </div>
       </div>
@@ -123,15 +123,31 @@ async function renderSideBySideVerseColumns(
   const bodies = Array.from(playerDiv.querySelectorAll('.verse-compare-body')).filter(
     (el): el is HTMLElement => el instanceof HTMLElement,
   );
-  let fontSize = 48;
-  while (fontSize > 22) {
-    bodies.forEach((b) => {
-      b.style.fontSize = `${fontSize}px`;
-    });
-    const overflows = bodies.some((b) => b.scrollHeight > b.clientHeight + 2);
-    if (!overflows) break;
-    fontSize -= 2;
-  }
+  const fitCompareText = (): void => {
+    let fontSize = 48;
+    const minFontSize = 14;
+    while (fontSize >= minFontSize) {
+      const lineHeight = fontSize <= 24 ? 1.3 : fontSize <= 32 ? 1.35 : 1.45;
+      const paraMargin = fontSize <= 24 ? 6 : 12;
+      bodies.forEach((b) => {
+        b.style.fontSize = `${fontSize}px`;
+        b.style.lineHeight = `${lineHeight}`;
+        b.querySelectorAll('p').forEach((p) => {
+          p.style.marginBottom = `${paraMargin}px`;
+        });
+      });
+      const overflows = bodies.some(
+        (b) => b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1,
+      );
+      if (!overflows) break;
+      fontSize -= 2;
+    }
+  };
+  fitCompareText();
+  setTimeout(() => {
+    fitVerseStage();
+    fitCompareText();
+  }, 100);
 }
 
 /**
